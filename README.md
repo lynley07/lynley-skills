@@ -1,6 +1,8 @@
 # Lynley 的 Agent Skills
 
-我在日常项目里使用的 AI Agent 技能。每个 Skill 都是一个可以单独安装的文件夹。
+我在日常项目里使用的 AI Agent 技能合集，涵盖产品需求验证、私人影音库和 Apple Photos 图库整理。每个 Skill 都可以单独安装。
+
+A collection of AI agent skills I use in everyday projects, from validating product ideas to organizing a personal media library and managing Apple Photos. Each skill can be installed individually.
 
 | Skill | 能做什么 | 运行要求 |
 | --- | --- | --- |
@@ -16,6 +18,8 @@
 
 ## 来源和许可证
 
-Apple Photos 在这里收录可独立安装的固定版本，历史版本和更新说明见原项目。[Apple Photos 原仓库](https://github.com/lynnete07/apple-photos-skill)
+Apple Photos 在原仓库维护和发布。本合集提供入口和可独立安装的版本快照。[Apple Photos 原仓库](https://github.com/lynnete07/apple-photos-skill)
+
+Apple Photos is maintained and released in its original repository. This collection provides an entry point and an installable snapshot. [Original Apple Photos repository](https://github.com/lynnete07/apple-photos-skill)
 
 私人影音库与 Apple Photos 各自附有 MIT 许可证。妈妈测试目前未附许可证。
