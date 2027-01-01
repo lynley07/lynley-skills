@@ -6,7 +6,7 @@
 
 | Skill | 适合用来做什么 |
 | --- | --- |
-| [妈妈测试](skills/mum-test.md) | 从访谈和使用行为中发现值得深挖的产品机会，设计下一次尝试，判断何时值得扩大投入。 |
+| [妈妈测试](skills/mum-test.md) | 通过访谈了解用户做过什么、放弃过什么，区分口头兴趣和实际需求，发现值得用原型验证的新机会。 |
 | [夸克网盘影视库](skills/quark-media-library/SKILL.md) | 整理夸克网盘中的影视资源，转化成 HTML 海报墙入口（包含剧集简介、更新信息等），点击后跳转至夸克浏览器/夸克网盘进行播放。 |
 | [Apple Photos](skills/apple-photos/SKILL.md) | 在 Mac 上分析、整理和归档 Apple Photos 图库。 |
 
