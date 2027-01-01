@@ -1,6 +1,6 @@
 # 夸克网盘影视库
 
-整理夸克网盘指定文件夹中的影视资源，按既定规则命名维护，同时生成本地 HTML 海报墙，点击跳转播放网盘资源。
+整理夸克网盘指定文件夹中的影视资源，按既定规则命名维护，同时，生成本地 HTML 海报墙，点击跳转播放对应资源。
 
 将含 [SKILL.md](SKILL.md) 的目录放入 Agent 的技能目录，保留 `assets`、`references` 和 `scripts`。更新工具需要 Python 3.9 或更高版本，在同一个 Agent 环境安装并授权 [夸克网盘 Skill](https://www.quark.cn/documents/help/quark-drive-skill)。
 
