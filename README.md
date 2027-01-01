@@ -7,7 +7,7 @@
 | Skill | 适合用来做什么 |
 | --- | --- |
 | [妈妈测试](skills/mum-test.md) | 用行为证据、访谈或小实验验证产品需求，判断该继续、调整还是停手。 |
-| [夸克网盘影视库](skills/quark-media-library/SKILL.md) | 整理夸克网盘指定文件夹中的影视资源，按既定规则命名维护，同时，生成本地 HTML 海报墙，点击跳转播放对应资源。 |
+| [夸克网盘影视库](skills/quark-media-library/SKILL.md) | 整理夸克网盘中的影视资源，转化成 HTML 海报墙入口（包含剧集简介、更新信息等），点击后跳转至夸克浏览器/夸克网盘进行播放。 |
 | [Apple Photos](skills/apple-photos/SKILL.md) | 在 Mac 上分析、整理和归档 Apple Photos 图库。 |
 
 ## 如何让 AI Agent 使用 Skill
