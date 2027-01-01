@@ -1,32 +1,55 @@
-# 收藏原表与卡片资料
+# 收藏 JSON 与 HTML
 
-同一篇笔记维护两个折叠区。收藏原表的六列依次是中文名、英文名、首播年份、已收藏、核对备注、海报。列值内的竖线按 Markdown 规则转义。卡片资料位于 `media-cards:start` 和 `media-cards:end` 之间，以「原表英文名|原表首播年份」为键，资料可为空对象。各类别名称来自来源文件夹，作品可以归入多个类别。
+每个片库用私人 `catalog.json` 保存指定的夸克文件夹、收藏记录和卡片数据。默认在同目录生成 `index.html`。收藏目录应位于版本控制之外。提案、查询清单和工具输出也保存在私人位置。
 
-## 更新工具
-
-使用 Python 3.9 或更新版本。安装后从任意工作目录调用。
+用 Python 3.9 或更新版本运行 `scripts/update_catalog.py`。以下命令中的路径按实际位置替换。
 
 ```sh
-python3 "/path/to/private-media-library/scripts/update_catalog.py" read "/path/to/影音库.md"
-python3 "/path/to/private-media-library/scripts/update_catalog.py" apply "/path/to/影音库.md" "/path/to/proposed-catalog.json"
+python3 scripts/update_catalog.py init /private/library/catalog.json /private/proposal.json
+python3 scripts/update_catalog.py read /private/library/catalog.json
+python3 scripts/update_catalog.py apply /private/library/catalog.json /private/proposal.json
+python3 scripts/update_catalog.py render /private/library/catalog.json
 ```
 
-`read` 返回 `fingerprint`、`note_fingerprint`、`rows` 和 `cards`。确认扫描范围、分页和整理结果后，提交相同结构的完整目标集合，未变化的数据照抄。旧调用可以只提交原表的 `fingerprint` 和 `rows`，工具会保留仍在原表中的卡片资料。改名需把资料迁到更新后的键，移除原表条目后相应资料会被清掉。
-
-原表每行是六个单行字符串。海报字段使用 HTTPS Markdown 链接或「待补」。卡片资料可以包含 `categories`、`summary`、`latest` 和 `link`。
+`init` 创建新库并渲染页面，已有收藏时会报错。`read` 返回完整配置、收藏及 `fingerprint`。`apply` 接收带指纹的完整目标集合，保留未变动的配置和记录。指纹不匹配时重新读取并合并。改名时把卡片资料迁到新键，移除收藏时一并移除对应卡片资料。`render` 只在页面缺失时用现有收藏生成页面，也可在首次页面写入失败后重试。
 
 ```json
 {
-  "Fictional Example|2026": {
-    "categories": ["英剧"],
-    "summary": "虚构示例。",
-    "latest": {"label": "S01E02", "date": "2026-01-08"}
+  "media_quark_folders": ["影视/英剧"],
+  "media_quark_categories": {},
+  "rows": [["示例剧", "Fictional Example", "2026", "S01", "收藏备注", "待补"]],
+  "cards": {
+    "Fictional Example|2026": {
+      "categories": ["英剧"],
+      "summary": "虚构示例。",
+      "latest": {"label": "S01E02", "date": "2026-01-08"}
+    }
   }
 }
 ```
 
-入口使用授权查询返回的官方 HTTPS 目录链接，格式为夸克网盘的 `/open/v1/oauth/agent` 页面加 `skill-sub-file-list` 的目录参数。原样保存可用链接。没有对应链接时留空，由海报墙省略按钮。脚本只接收不含授权参数的已知官方格式，其他链接需要另行核实。
+收藏列依次为中文名、英文名、首播年份、已收藏、核对备注、海报。海报值使用 `[海报](https://…)`、空字符串或「待补」。卡片键为原表英文名加竖线和年份。`link` 使用已授权查询返回的官方 HTTPS 目录链接，只接受不含授权参数的已知格式。缺可用入口时省略按钮。核对备注留在私人收藏数据中。
 
-脚本同时校验两区数据，原子替换笔记，原样保留两区之外的内容。提交卡片资料前核对整篇快照；快照过期时重新读取并合并。脚本对同一路径的写入串行保护。Obsidian 和同步服务仍可独立编辑，建议避免在同步中同时修改原表。授权、完整扫描、作品映射和播出日期由 Agent 复核，脚本负责格式及写入。
+私人收藏的 `html_path` 保存原版 HTML 的绝对路径。工具优先用显式传入的 `--html`，然后用 `html_path`，最后用相邻的 `index.html`。在 `~/.config/private-media-library/config.json` 中用 `catalog_path` 指向默认私人收藏。
 
-查询清单、工具输出和提案 JSON 只在本机处理。发布包和演示使用空模板或虚构数据。
+可选字段 `media_missing_policy` 接受 `remove_after_complete_scan`，启用以完整复查后的来源目录为准的移除策略。
+
+收藏和页面分别原子替换，内容相同则跳过写入。验收时直接在浏览器打开 `index.html`，核对搜索、类别、最近播出排序、缺图占位和夸克入口。海报图片需要网络。用目标设备验证 App 唤起、目录落点和播放。
+
+## 现有 HTML 和空模板
+
+现有 HTML 是版式来源。日常同步用私人配置里的 `html_path` 指向该页面，保留原有元素、样式和交互。只有作品增减、收藏范围、类别或夸克入口发生变化时才写入页面。简介、最近播出、海报补全和备注本身可以更新私人收藏数据，等对应卡片发生上述变化时再随卡片更新。未受影响的卡片沿用原有 HTML。首次设置与原页面对应的收藏快照时用 `init`，现有页面会保留原样。
+
+已有海报墙若使用 `<script type="application/json" id="library">` 保存卡片，可直接更新其中的数据。更新只替换该区的 JSON，按英文名和年份沿用未变化的卡片数据，原页面的标记、CSS 和 JavaScript 保留原样。沿用页面已有的类别筛选逻辑。随附空模板支持多类别筛选。
+
+接入其他自定义页面时，先确认它从哪里读取类别和卡片数据。沿用原文件的结构，给类别和卡片区加上 `<!-- media-options:start -->` / `<!-- media-options:end -->` 与 `<!-- media-cards:start -->` / `<!-- media-cards:end -->` 两对标记。类别区只包住从来源生成的选项，保留固定选项和外层控件。逐卡沿用时，以 `<!-- media-card:HASH:start -->` 和 `<!-- media-card:HASH:end -->` 包住原卡片，`HASH` 是收藏键「英文名|年份」的 UTF-8 SHA-256 十六进制摘要。确认渲染器输出的卡片元素和类名符合原页面，再用真实数据核对筛选和链接。尚未适配的现有页面先保留原样。
+
+适配到位后，可从页面剥离类别和卡片数据，导出空模板。检查文档其余位置的脚本、属性或注释，移除可能残留的片名、目录入口和用户配置。模板只保留结构、样式及交互。
+
+```sh
+python3 scripts/update_catalog.py export-template /private/library/custom.html /private/library/template.html
+python3 scripts/update_catalog.py apply /private/library/catalog.json /private/proposal.json \
+  --html /private/library/custom.html --template /private/library/template.html
+```
+
+页面存在时，以现有页面为准。缺少页面时，优先用用户保存的空模板，以同一份收藏生成到原路径。用户没有自定义模板时，使用 Skill 自带的空模板。它沿用原版片库的海报布局、剧名搜索、类别按钮和三种外观模式。定时任务沿用同一组页面和模板路径。

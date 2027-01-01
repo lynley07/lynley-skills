@@ -1,27 +1,20 @@
-"""Read or replace the collection rows in a single Obsidian Markdown note."""
+"""Maintain a local collection and render its HTML poster wall."""
 
 import argparse
 import hashlib
+from html import escape
 import json
 import os
 import re
-import stat
 import tempfile
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
-START = "> %% media-catalog:start %%"
-END = "> %% media-catalog:end %%"
 HEADERS = ("中文名", "英文名", "首播年份", "已收藏", "核对备注", "海报")
 YEAR = re.compile(r"(?:\d{4}(?:及\d{4})*|待核)")
 POSTER = re.compile(r"\[海报\]\((https://[^\s()<>]+)\)")
-CARDS = re.compile(
-    r"^> %% media-cards:start %%\r?\n> ```json\r?\n> ([^\r\n]*)\r?\n> ```\r?\n> %% media-cards:end %%\r?$",
-    re.M,
-)
-CARD_MARKERS = re.compile(r"^> %% media-cards:(?:start|end) %%\r?$", re.M)
 DIRECTORY = re.compile(
     r"https://pan\.quark\.cn/open/v1/oauth/agent#/skill-sub-file-list\?fid=(?:[A-Za-z0-9_~|-]|%7[Cc])+"
 )
@@ -29,28 +22,6 @@ DIRECTORY = re.compile(
 
 def card_key(row):
     return f"{row[1]}|{row[2]}"
-
-
-def collection_section(markdown):
-    heading = re.search(r"^## 已收藏[ \t]*\r?$", markdown, re.M)
-    if heading is None:
-        return None
-    rest = markdown[heading.end():]
-    next_heading = re.search(r"^## ", rest, re.M)
-    return rest[:next_heading.start()] if next_heading else rest
-
-
-def locate_cards(markdown):
-    matches = list(CARDS.finditer(markdown))
-    markers = CARD_MARKERS.findall(markdown)
-    if not matches and not markers:
-        return None, {}
-    section = collection_section(markdown)
-    if len(matches) != 1 or len(markers) != 2 or section is None or not CARD_MARKERS.search(section):
-        raise ValueError("已收藏下需要恰好一组卡片数据标记和一行 JSON")
-    if len(CARD_MARKERS.findall(section)) != 2:
-        raise ValueError("卡片数据标记不能跨越已收藏章节")
-    return matches[0], json.loads(matches[0][1])
 
 
 def validate_cards(cards, rows):
@@ -80,44 +51,6 @@ def validate_cards(cards, rows):
                 raise ValueError(f"最近播出须含实际日期和集数或特辑名称：{key}")
             date.fromisoformat(latest["date"])
     return cards
-
-
-def read_cells(line):
-    body = line.removeprefix("> ").strip()
-    if not body.startswith("|") or not body.endswith("|"):
-        raise ValueError("收藏表格行缺少竖线")
-    return tuple(
-        cell.strip().replace(r"\|", "|")
-        for cell in re.split(r"(?<!\\)\|", body[1:-1])
-    )
-
-
-def locate_catalog(markdown):
-    lines = markdown.splitlines(keepends=True)
-    content = [line.rstrip("\r\n") for line in lines]
-    if content.count(START) != 1 or content.count(END) != 1:
-        raise ValueError("需要恰好一组收藏原表标记")
-    start, end = content.index(START), content.index(END)
-    if start >= end:
-        raise ValueError("收藏原表标记顺序错误")
-    section = collection_section(markdown)
-    if section is not None and not {START, END}.issubset(section.splitlines()):
-        raise ValueError("收藏原表标记须放在已收藏下")
-
-    table = [i for i in range(start + 1, end) if content[i].startswith("> |")]
-    if len(table) < 2 or table != list(range(table[0], table[-1] + 1)):
-        raise ValueError("需要一张连续的引用表格")
-    if read_cells(content[table[0]]) != HEADERS:
-        raise ValueError("收藏原表列名或顺序不符合模板")
-    divider = read_cells(content[table[1]])
-    if len(divider) != len(HEADERS) or not all(re.fullmatch(r":?-{3,}:?", c) for c in divider):
-        raise ValueError("收藏原表缺少有效的 Markdown 分隔线")
-
-    rows = [read_cells(content[i]) for i in table[2:]]
-    if any(len(row) != len(HEADERS) for row in rows):
-        raise ValueError("收藏原表存在列数错误")
-    fingerprint = hashlib.sha256("".join(lines[start:end + 1]).encode()).hexdigest()
-    return lines, table, rows, fingerprint
 
 
 def validate_rows(values):
@@ -150,96 +83,275 @@ def validate_rows(values):
     return rows
 
 
-def render_rows(rows, originals, newline):
+FIELDS = {"media_quark_folders", "media_quark_categories", "media_missing_policy",
+          "publish_domain", "html_path", "rows", "cards"}
+
+
+def validate(data):
+    if not isinstance(data, dict) or data.keys() - FIELDS:
+        raise ValueError("影音库 JSON 包含未知字段")
+    folders = data.get("media_quark_folders")
+    if not isinstance(folders, list) or not folders or any(
+        not isinstance(folder, str) or not folder.strip("/") or folder != folder.strip()
+        for folder in folders
+    ) or len(set(folders)) != len(folders):
+        raise ValueError("请提供不重复的夸克来源路径")
+    aliases = data.get("media_quark_categories", {})
+    if not isinstance(aliases, dict) or aliases.keys() - set(folders) or any(
+        not isinstance(value, str) or not value.strip() for value in aliases.values()
+    ):
+        raise ValueError("分类别名须对应已配置的来源")
+    names = [aliases.get(folder, folder.rstrip("/").rsplit("/", 1)[-1]) for folder in folders]
+    if len(set(names)) != len(names) or set(names) & {"所有收藏", "未分类"}:
+        raise ValueError("请为同名或重名来源配置不同的分类别名")
+    if data.get("media_missing_policy", "") not in ("", "remove_after_complete_scan"):
+        raise ValueError("移除策略无效")
+    domain = data.get("publish_domain", "")
+    if not isinstance(domain, str) or (domain and not re.fullmatch(
+        r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?", domain
+    )):
+        raise ValueError("发布域名只填写主机名，国际化域名使用 ASCII 形式")
+    if "html_path" in data:
+        html = data["html_path"]
+        if not isinstance(html, str) or not Path(html).is_absolute() or Path(html).suffix.lower() not in (".html", ".htm"):
+            raise ValueError("html_path 须是 HTML 文件的绝对路径")
+    rows = validate_rows(data.get("rows"))
+    cards = validate_cards(data.get("cards"), rows)
+    return dict(data, rows=rows, cards=cards), names
+
+
+def replace_section(page, name, content):
+    start = f"<!-- media-{name}:start -->"
+    end = f"<!-- media-{name}:end -->"
+    if page.count(start) != 1 or page.count(end) != 1:
+        raise ValueError(f"页面缺少唯一的 {name} 数据区标记，请先核对现有页面结构")
+    before, _, tail = page.partition(start)
+    _, separator, after = tail.partition(end)
+    if not separator:
+        raise ValueError(f"页面 {name} 数据区顺序错误")
+    return before + start + content + end + after
+
+
+def read_page(path):
+    return path.read_bytes().decode("utf-8")
+
+
+LIBRARY_DATA = re.compile(
+    r'(<script type="application/json" id="library">)(.*?)(</script>)', re.S
+)
+
+
+def library_block(page):
+    matches = list(LIBRARY_DATA.finditer(page))
+    if len(matches) > 1:
+        raise ValueError("页面需要唯一的 library 数据区")
+    return next(iter(matches), None)
+
+
+def replace_library(page, block, payload):
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    encoded = encoded.replace("<", r"\u003c")
+    return page[:block.start(2)] + encoded + page[block.end(2):]
+
+
+def render_library(data, names, page, block, previous):
+    payload = json.loads(block[2])
+    current_shows = {
+        f'{show["english"]}|{show["year"]}': show for show in payload["shows"]
+    }
+    old_inputs = {
+        card_key(row): card_inputs(row, previous["cards"].get(card_key(row), {}))
+        for row in previous["rows"]
+    } if previous else {}
+
+    shows = []
+    for row in data["rows"]:
+        title, english, year, seasons, _, poster = row
+        key = card_key(row)
+        card = data["cards"].get(key, {})
+        if key in current_shows and old_inputs.get(key) == card_inputs(row, card):
+            shows.append(current_shows[key])
+            continue
+        groups = card.get("categories") or ["未分类"]
+        image = POSTER.fullmatch(poster)
+        shows.append({
+            "title": title,
+            "english": english,
+            "year": year,
+            "seasons": seasons,
+            "category": groups[0],
+            "categories": groups,
+            "poster": image[1] if image else "",
+            "summary": card.get("summary", ""),
+            "latest": card.get("latest"),
+            "link": card.get("link", ""),
+        })
+    return replace_library(page, block, dict(payload, shows=shows, categories=names)).encode("utf-8")
+
+
+def card_blocks(page):
+    return dict(re.findall(
+        r"<!-- media-card:([0-9a-f]{64}):start -->(.*?)<!-- media-card:\1:end -->",
+        page, re.S,
+    ))
+
+
+def card_inputs(row, card):
+    return row[:4], card.get("categories"), card.get("link")
+
+
+def render(data, names, page, previous=None):
+    block = library_block(page)
+    if block:
+        return render_library(data, names, page, block, previous)
+    details = data["cards"]
+    rows = sorted(data["rows"], key=lambda row: details.get(card_key(row), {}).get(
+        "latest", {}).get("date", ""), reverse=True)
+    categories = set(names)
+    cards = []
+    old_blocks = card_blocks(page) if previous else {}
+    old_inputs = {
+        card_key(row): card_inputs(row, previous["cards"].get(card_key(row), {}))
+        for row in previous["rows"]
+    } if previous else {}
     for row in rows:
-        if row in originals:
-            yield originals[row]
+        card = details.get(card_key(row), {})
+        groups = card.get("categories") or ["未分类"]
+        categories.update(groups)
+        key = card_key(row)
+        token = hashlib.sha256(key.encode()).hexdigest()
+        if token in old_blocks and old_inputs.get(key) == card_inputs(row, card):
+            body = old_blocks[token]
         else:
-            escaped = [cell.replace("|", r"\|") for cell in row]
-            yield "> | " + " | ".join(escaped) + " |" + newline
+            body = card_html(row, card, groups)
+        cards.append(f"<!-- media-card:{token}:start -->{body}<!-- media-card:{token}:end -->")
+    options = "".join(f'<option>{escape(name)}</option>' for name in sorted(categories))
+    page = replace_section(page, "options", options)
+    return replace_section(page, "cards", "\n" + "\n".join(cards) + "\n").encode("utf-8")
 
 
-def replace_note(path, original, updated):
-    temporary = None
-    lock = path.with_name(f".{path.name}.media-library.lock")
-    try:
-        lock.touch(mode=0o600, exist_ok=False)
-    except FileExistsError as exc:
-        raise ValueError("已有写入任务，请稍后重新读取。若上次进程已退出，请检查残留的写入锁") from exc
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=path.parent, prefix=".media-catalog-", delete=False
-        ) as temp:
-            temporary = Path(temp.name)
-            temp.write(updated)
-        temporary.chmod(stat.S_IMODE(path.stat().st_mode))
-        if path.read_bytes() != original:
-            raise ValueError("笔记刚被修改。请重新读取，合并后再提交")
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-        lock.unlink()
+def card_html(row, card, groups):
+    chinese, english, year, seasons, _, poster = row
+    match = POSTER.fullmatch(poster)
+    cover = f'<img loading="lazy" src="{escape(match[1])}" alt="">' if match else ""
+    latest = card.get("latest")
+    aired = f'<p>最近播出 {escape(latest["label"])} · {escape(latest["date"])}</p>' if latest else ""
+    link = card.get("link")
+    action = f'<a href="{escape(link)}" rel="noreferrer">在夸克打开</a>' if link else ""
+    return (
+        f'<article data-categories="{escape(json.dumps(groups, ensure_ascii=False))}">'
+        f'<div class="poster"><span>{escape(chinese)}</span>{cover}</div>'
+        f'<div class="details"><h2>{escape(chinese)}</h2>'
+        f'<p>{escape(english)} · {escape(year)} · {escape(seasons)}</p>'
+        f'<p>{escape(card.get("summary", ""))}</p>{aired}{action}</div></article>'
+    )
 
 
-def apply(path, original, proposal, catalog):
-    lines, table, current, fingerprint = catalog
-    if not isinstance(proposal, dict) or proposal.get("fingerprint") != fingerprint:
-        raise ValueError("收藏原表已变化。请重新读取并合并差异")
-    wanted = validate_rows(proposal.get("rows"))
-    current_text = original.decode("utf-8")
-    block, current_cards = locate_cards(current_text)
-    validate_cards(current_cards, current)
-    if "cards" in proposal:
-        if block is None:
-            raise ValueError("旧笔记须先安装新版卡片数据区")
-        if proposal.get("note_fingerprint") != hashlib.sha256(original).hexdigest():
-            raise ValueError("笔记或卡片数据已变化。请重新读取，合并后再提交")
-        wanted_cards = validate_cards(proposal["cards"], wanted)
-    else:
-        wanted_cards = {card_key(row): current_cards[card_key(row)] for row in wanted if card_key(row) in current_cards}
-    if wanted == current and wanted_cards == current_cards:
-        return {"changed": False, "rows": len(current), "cards": len(current_cards)}
+def page_inputs(data, names):
+    return (
+        names,
+        [row[:4] for row in data["rows"]],
+        {key: (card.get("categories"), card.get("link")) for key, card in data["cards"].items()
+         if card.get("categories") or card.get("link")},
+    )
 
-    divider_line = lines[table[1]]
-    newline = "\r\n" if divider_line.endswith("\r\n") else "\n"
-    preserved = dict(zip(current, [lines[i] for i in table[2:]]))
-    lines[table[1] + 1:table[-1] + 1] = list(render_rows(wanted, preserved, newline))
-    updated = "".join(lines)
-    if wanted_cards != current_cards:
-        refreshed_block, _ = locate_cards(updated)
-        cards_json = json.dumps(wanted_cards, ensure_ascii=False, sort_keys=True).replace("<", r"\u003c")
-        updated = updated[:refreshed_block.start(1)] + cards_json + updated[refreshed_block.end(1):]
-    if locate_catalog(updated)[2] != wanted or locate_cards(updated)[1] != wanted_cards:
-        raise ValueError("生成的表格无法还原输入数据")
-    replace_note(path, original, updated.encode("utf-8"))
-    return {"changed": True, "rows": len(wanted), "cards": len(wanted_cards)}
+
+def write_if_changed(path, content):
+    if path.exists() and path.read_bytes() == content:
+        return False
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        pending = Path(temp.name)
+        try:
+            temp.write(content)
+            temp.close()
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+    return True
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
-    modes.add_parser("read").add_argument("note", type=Path)
-    write = modes.add_parser("apply")
-    write.add_argument("note", type=Path)
-    write.add_argument("proposal", type=Path)
+    for mode in ("read", "init", "apply", "render"):
+        command = modes.add_parser(mode)
+        command.add_argument("catalog", type=Path)
+        if mode in ("init", "apply", "render"):
+            command.add_argument("--html", type=Path, help="现有页面或新页面的输出路径")
+            command.add_argument("--template", type=Path, help="缺少页面时使用的空模板")
+        if mode in ("init", "apply"):
+            command.add_argument("proposal", type=Path)
+    export = modes.add_parser("export-template")
+    export.add_argument("html", type=Path)
+    export.add_argument("template", type=Path)
     args = parser.parse_args()
+    if args.mode == "export-template":
+        try:
+            if args.template.resolve() == args.html.resolve() or args.template.exists():
+                raise ValueError("请选择一个尚不存在的模板文件")
+            page = read_page(args.html)
+            block = library_block(page)
+            if block:
+                page = replace_library(page, block, {"shows": []})
+            else:
+                page = replace_section(page, "options", "")
+                page = replace_section(page, "cards", "\n")
+            with args.template.open("xb") as destination:
+                destination.write(page.encode("utf-8"))
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{exc}\n")
+        return
+    path = args.catalog.resolve()
+    if path.suffix != ".json":
+        parser.error("收藏文件须为 JSON")
+    lock = path.with_name(".media-library.lock")
     try:
-        path = args.note.resolve(strict=True)
-        raw = path.read_bytes()
-        catalog = locate_catalog(raw.decode())
         if args.mode == "read":
-            _, cards = locate_cards(raw.decode())
-            result = {
-                "fingerprint": catalog[3],
-                "note_fingerprint": hashlib.sha256(raw).hexdigest(),
-                "rows": catalog[2],
-                "cards": validate_cards(cards, catalog[2]),
-            }
+            original = path.read_bytes()
+            data, _ = validate(json.loads(original))
+            result = dict(data, fingerprint=hashlib.sha256(original).hexdigest())
         else:
-            proposal = json.loads(args.proposal.read_text(encoding="utf-8"))
-            result = apply(path, raw, proposal, catalog)
+            lock.touch(mode=0o600, exist_ok=False)
+            try:
+                if args.mode in ("init", "apply"):
+                    proposal = json.loads(args.proposal.read_bytes())
+                    if not isinstance(proposal, dict):
+                        raise ValueError("候选收藏须为 JSON 对象")
+                    if args.mode == "init" and path.exists():
+                        raise ValueError("收藏文件已存在，请使用 read 和 apply")
+                    if args.mode == "apply":
+                        original = path.read_bytes()
+                        if proposal.pop("fingerprint", None) != hashlib.sha256(original).hexdigest():
+                            raise ValueError("收藏文件已更新，请重新读取并合并后再提交")
+                else:
+                    proposal = json.loads(path.read_bytes())
+                data, names = validate(proposal)
+                output = Path(args.html or data.get("html_path") or path.with_name("index.html")).resolve()
+                if output == path:
+                    raise ValueError("HTML 输出不能指向私人收藏 JSON")
+                previous = None
+                should_render = not output.exists()
+                if args.mode == "apply" and not should_render:
+                    previous, previous_names = validate(json.loads(original))
+                    should_render = page_inputs(data, names) != page_inputs(previous, previous_names)
+                page = None
+                if should_render:
+                    template = args.template or Path(__file__).resolve().parent.parent / "assets" / "wall.html"
+                    page = render(
+                        data, names, read_page(output if output.exists() else template), previous
+                    )
+                changed = False
+                if page is not None:
+                    changed = write_if_changed(output, page)
+                if args.mode != "render":
+                    encoded = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
+                    write_if_changed(path, encoded)
+                result = {"html": str(output), "changed": changed, "rows": len(data["rows"])}
+            finally:
+                lock.unlink()
         print(json.dumps(result, ensure_ascii=False))
+    except FileExistsError:
+        parser.exit(1, "已有写入任务。请等任务完成后重新读取；仅在确认原进程已退出后清理残留锁。\n")
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
 

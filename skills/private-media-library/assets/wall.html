@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>我的私人片库</title>
+<style>
+:root {
+  color-scheme: light;
+  scrollbar-gutter: stable;
+  --canvas: #f5f6f8;
+  --text: #181b23;
+  --secondary: #535a68;
+  --quiet: #656d7b;
+  --bar: #f7f8fa;
+  --line: #dfe2e8;
+  --control: #e8ebf0;
+  --control-hover: #dfe4eb;
+  --selected: #212835;
+  --on-selected: #fff;
+  --focus: #2463ab;
+  --link: #235c9d;
+  --poster-fallback: #dce4ed;
+  --poster-shadow: 0 14px 28px -15px #1d294b59, 0 1px 2px #1d294b24;
+  --poster-outline: #202c371a;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #13151a;
+  --text: #f5f6f9;
+  --secondary: #bbc0cb;
+  --quiet: #a5afbe;
+  --bar: #171a20;
+  --line: #303540;
+  --control: #252a34;
+  --control-hover: #353d49;
+  --selected: #edf2fa;
+  --on-selected: #171c26;
+  --focus: #93bcf8;
+  --link: #a1c7fb;
+  --poster-fallback: #26303c;
+  --poster-shadow: 0 15px 28px -15px #000a, 0 1px 2px #0006;
+  --poster-outline: #ffffff16;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--canvas); color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+.wrap { width: min(1320px, calc(100% - clamp(44px, 9vw, 148px))); margin-inline: auto; }
+header { background: var(--bar); border-bottom: 1px solid var(--line); }
+.topbar { min-height: 68px; display: flex; align-items: center; gap: 22px; }
+.brand { margin: 0 auto 0 0; font-size: 18px; font-weight: 720; white-space: nowrap; }
+.search { width: min(320px, 34vw); }
+.search input {
+  width: 100%; height: 39px; padding: 8px 13px; font: inherit;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: var(--control); color: var(--text);
+}
+.search input::placeholder { color: var(--quiet); }
+.theme { display: flex; align-items: center; gap: 3px; padding: 3px; background: var(--control); border-radius: 9px; }
+.theme button, .category {
+  border: 0; cursor: pointer; font: 640 13px/1.25 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  padding: 8px 12px; color: var(--secondary); background: transparent; border-radius: 6px; white-space: nowrap;
+}
+.theme button:hover, .category:hover { background: var(--control-hover); color: var(--text); }
+.theme button[aria-pressed="true"], .category[aria-pressed="true"] {
+  background: var(--selected); color: var(--on-selected);
+}
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+main { padding: clamp(30px, 5.5vw, 75px) 0 42px; }
+.collection-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 16px; }
+h1 { font-size: clamp(34px, 4.2vw, 55px); margin: 0; line-height: 1.08; font-weight: 790; letter-spacing: -.048em; }
+#count { color: var(--quiet); font-size: 14px; white-space: nowrap; }
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 clamp(24px, 3.5vw, 44px); }
+#categories { padding: 4px 1px; display: flex; gap: 8px; overflow-x: auto; max-width: 100%; }
+.category { min-height: 34px; padding-inline: 16px; background: var(--control); border-radius: 999px; }
+#wall { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; column-gap: clamp(26px, 3vw, 48px); row-gap: clamp(34px, 4vw, 58px); }
+.card { display: flex; flex-direction: column; text-decoration: none; color: inherit; min-width: 0; border-radius: 12px; }
+.artwork {
+  position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 2 / 3; display: grid; place-items: center;
+  border-radius: 12px; background: var(--poster-fallback); color: var(--secondary);
+  padding: 15px; text-align: center; box-shadow: var(--poster-shadow);
+}
+.artwork::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--poster-outline); pointer-events: none; }
+.artwork img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .24s ease; }
+a.card:hover .artwork img, a.card:focus-visible .artwork img { transform: scale(1.025); }
+.card-body { display: flex; flex-direction: column; flex: 1; padding: 14px 1px 0; }
+.card h2 { font-size: clamp(18px, 1.8vw, 23px); font-weight: 755; line-height: 1.22; letter-spacing: -.018em; margin: 0; overflow-wrap: anywhere; }
+.collection-meta { margin: 5px 0 0; font-size: 13px; color: var(--quiet); overflow-wrap: anywhere; }
+.collection-meta strong { color: var(--text); font-weight: 660; }
+.english { margin: 3px 0 0; color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
+.latest { margin: 8px 0 5px; font-size: 13px; color: var(--quiet); overflow-wrap: anywhere; }
+.latest strong { color: var(--text); font-weight: 660; }
+.description { margin: 9px 0 12px; color: var(--secondary); font-size: 13px; line-height: 1.6; }
+.entry { color: var(--link); margin-top: 12px; align-self: flex-start; font-size: 13px; font-weight: 670; text-underline-offset: 3px; padding-top: 2px; }
+a.card:hover .entry, a.card:focus-visible .entry { text-decoration: underline; }
+#empty { color: var(--secondary); padding: 28px 0; }
+footer { margin-top: 42px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--quiet); }
+footer a { color: inherit; }
+@media(max-width: 1100px) { #wall { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media(max-width: 740px) {
+  .wrap { width: calc(100% - 34px); }
+  .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 13px 0; }
+  .brand { font-size: 16px; }
+  .theme { grid-column: 2; grid-row: 1; }
+  .theme button { font-size: 12px; padding: 7px 9px; }
+  .search { grid-column: 1 / -1; width: 100%; }
+  #wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 16px; }
+  .collection-head { margin-bottom: 12px; }
+  .card-body { padding-top: 10px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .artwork img { transition: none; }
+  a.card:hover .artwork img, a.card:focus-visible .artwork img { transform: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="topbar wrap">
+    <p class="brand">我的私人片库</p>
+    <label class="search"><input id="search" type="search" aria-label="搜索剧名" placeholder="搜索中英文剧名" autocomplete="off"></label>
+    <div class="theme" id="theme" role="group" aria-label="外观">
+      <button type="button" data-choice="system" aria-pressed="true">跟随系统</button>
+      <button type="button" data-choice="light" aria-pressed="false">浅色</button>
+      <button type="button" data-choice="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="collection-head"><h1 id="heading">最近播出</h1><span id="count" aria-live="polite"></span></div>
+  <div class="filters">
+    <nav id="categories" aria-label="收藏分类"></nav>
+  </div>
+  <section id="wall" aria-labelledby="heading"></section>
+  <p id="empty" hidden>没有找到符合筛选条件的收藏。</p>
+  <footer>海报参考 <a href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">TVmaze</a></footer>
+</main>
+<script type="application/json" id="library">{"shows":[]}</script>
+<script>
+const byId = id => document.getElementById(id);
+const data = JSON.parse(byId("library").textContent);
+const categoryButtons = new Map();
+let activeCategory = "";
+
+const newestFirst = [...data.shows].sort((a, b) =>
+  (b.latest?.date || "").localeCompare(a.latest?.date || "")
+);
+
+function make(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function poster(show) {
+  const art = make("div", show.title, "artwork");
+  art.setAttribute("aria-hidden", "true");
+  if (show.poster) {
+    const image = make("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = show.poster;
+    art.append(image);
+  }
+  return art;
+}
+
+function makeCard(show, index) {
+  const card = make(show.link ? "a" : "article", null, "card");
+  if (show.link) {
+    card.href = show.link;
+    card.target = "_blank";
+    card.rel = "noopener noreferrer";
+    card.setAttribute("aria-label", "在夸克打开《" + show.title + "》");
+    card.setAttribute("aria-describedby", "collection-" + index);
+  }
+  const body = make("div", null, "card-body");
+  const meta = make("p", null, "collection-meta");
+  meta.id = "collection-" + index;
+  meta.append(make("strong", "已收藏 " + show.seasons), document.createTextNode(" · " + show.year));
+  body.append(make("h2", show.title), meta);
+  if (show.english) body.append(make("p", show.english, "english"));
+  const latest = make("p", null, "latest");
+  if (show.latest?.date) {
+    latest.append(
+      document.createTextNode("更新至："),
+      make("strong", show.latest.label + " · " + show.latest.date)
+    );
+  } else {
+    latest.textContent = "播出信息待核";
+  }
+  body.append(latest);
+  if (show.summary) body.append(make("p", show.summary, "description"));
+  if (show.link) body.append(make("span", "在夸克打开 ↗", "entry"));
+  card.append(poster(show), body);
+  return card;
+}
+
+function render() {
+  const query = byId("search").value.trim().toLocaleLowerCase();
+  const matches = newestFirst.filter(show => {
+    const title = [show.title, show.english].join(" ").toLocaleLowerCase();
+    return (!activeCategory || categoriesOf(show).includes(activeCategory)) && (!query || title.includes(query));
+  });
+  byId("heading").textContent = query ? "搜索结果" : activeCategory || "最近播出";
+  byId("count").textContent = matches.length + " 部";
+  byId("wall").replaceChildren(...matches.map(makeCard));
+  byId("empty").hidden = matches.length !== 0;
+  for (const [category, button] of categoryButtons) {
+    button.setAttribute("aria-pressed", String(category === activeCategory));
+  }
+}
+
+const themeKey = "private-media-library.appearance";
+const supported = ["system", "light", "dark"];
+const system = window.matchMedia("(prefers-color-scheme: dark)");
+const controls = [...byId("theme").querySelectorAll("button[data-choice]")];
+let appearance = "system";
+try {
+  const remembered = localStorage.getItem(themeKey);
+  if (supported.includes(remembered)) appearance = remembered;
+} catch { /* File browsers may disable storage. */ }
+
+function paintAppearance() {
+  document.documentElement.dataset.theme = appearance === "system" ? (system.matches ? "dark" : "light") : appearance;
+  for (const control of controls) {
+    control.setAttribute("aria-pressed", String(control.dataset.choice === appearance));
+  }
+}
+
+for (const control of controls) {
+  control.addEventListener("click", () => {
+    appearance = control.dataset.choice;
+    try { localStorage.setItem(themeKey, appearance); } catch { /* Keep this choice for the current tab. */ }
+    paintAppearance();
+  });
+}
+if (system.addEventListener) system.addEventListener("change", paintAppearance);
+else if (system.addListener) system.addListener(paintAppearance);
+paintAppearance();
+
+function categoriesOf(show) {
+  return show.categories || (show.category ? [show.category] : []);
+}
+
+for (const category of ["", ...new Set([...(data.categories || []), ...data.shows.flatMap(categoriesOf)])]) {
+  const button = make("button", category || "全部", "category");
+  button.type = "button";
+  button.addEventListener("click", () => { activeCategory = category; render(); });
+  categoryButtons.set(category, button);
+  byId("categories").append(button);
+}
+byId("search").addEventListener("input", render);
+render();
+</script>
+</body>
+</html>
