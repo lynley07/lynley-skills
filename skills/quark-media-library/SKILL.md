@@ -1,15 +1,15 @@
 ---
-name: private-media-library
+name: quark-media-library
 description: 将用户指定的夸克网盘文件夹整理成影视片库，维护收藏 JSON，并生成或更新固定样式的本地 HTML 海报墙。
 ---
 
-# 私人影音库
+# 夸克网盘影视库
 
 首次建立片库时，用户必须指定一个或多个夸克网盘文件夹。**每个指定文件夹对应一个类别**。用已授权的 `quarkclouddrive` 核对目录里的影视资源，按[影视整理规则](references/sync.md)维护收藏 JSON（`catalog.json`），再生成可直接打开的本地 HTML 海报墙。
 
 ## 同步片库
 
-- **确定范围。** 优先使用用户指定的收藏 JSON。用户只说「同步片库」时，从 `~/.config/private-media-library/config.json` 的 `catalog_path` 找到默认片库，再读取已保存的夸克文件夹。首次使用或设置定时同步时，参照[初始化和定时同步](references/setup-and-schedule.md)。
+- **确定范围。** 优先使用用户指定的收藏 JSON。用户只说「同步片库」时，从 `~/.config/quark-media-library/config.json` 的 `catalog_path` 找到默认片库，再读取已保存的夸克文件夹。首次使用或设置定时同步时，参照[初始化和定时同步](references/setup-and-schedule.md)。
 - **核对资源。** 读取各指定文件夹的完整分页。按片名和年份识别作品，核对收藏季数、类别及夸克入口。部分文件夹查询失败时保留对应的旧记录。全部查询失败时停止写入。
 - **核对目录命名。** 每次同步都比较指定文件夹下的一级作品目录名和规范名，包括已有作品与本轮内容未变的作品。需要改名时用夸克 Skill 预检并取得该批确认，按执行结果核验实际目录和入口，再更新受影响的卡片。用户只要求核对时交付差异。待确认、冲突或失败的目录列为待整理。
 - **更新文件。** 用[收藏 JSON 与 HTML 工具](references/catalog.md)提交核对结果。已有 HTML 时，作品、收藏范围、类别或夸克入口有变化才更新相应卡片数据。页面缺失时使用固定样式的模板生成，默认输出到收藏 JSON 旁的 `index.html`。

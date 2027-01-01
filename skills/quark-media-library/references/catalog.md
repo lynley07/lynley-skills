@@ -30,7 +30,7 @@ python3 scripts/update_catalog.py render /private/library/catalog.json
 
 收藏列依次为中文名、英文名、首播年份、已收藏、核对备注、海报。海报值使用 `[海报](https://…)`、空字符串或「待补」。卡片键为原表英文名加竖线和年份。`link` 使用已授权查询返回的官方 HTTPS 目录链接，只接受不含授权参数的已知格式。缺可用入口时省略按钮。核对备注留在私人收藏数据中。
 
-私人收藏的 `html_path` 保存原版 HTML 的绝对路径。工具优先用显式传入的 `--html`，然后用 `html_path`，最后用相邻的 `index.html`。在 `~/.config/private-media-library/config.json` 中用 `catalog_path` 指向默认私人收藏。
+私人收藏的 `html_path` 保存原版 HTML 的绝对路径。工具优先用显式传入的 `--html`，然后用 `html_path`，最后用相邻的 `index.html`。在 `~/.config/quark-media-library/config.json` 中用 `catalog_path` 指向默认私人收藏。
 
 可选字段 `media_missing_policy` 接受 `remove_after_complete_scan`，启用以完整复查后的来源目录为准的移除策略。
 
