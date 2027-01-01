@@ -6,7 +6,7 @@ AI agent skills I use in everyday projects.
 
 | Skill | What it does | Requirements |
 | --- | --- | --- |
-| [Mum Test](skills/mum-test.md) | Interview users about what they tried and what they gave up on. Distinguish polite interest from real demand and spot opportunities worth prototyping. | An agent that can read Markdown. |
+| [Mum Test](skills/mum-test.md) | Helps independent developers, entrepreneurs, and product leads evaluate product ideas and identify needs worth exploring. Use it to prepare for or conduct user interviews, review how people use a product during a trial, design prototypes or payment experiments, and decide whether to invest more. | An agent that can read Markdown. |
 | [Private Media Library](skills/private-media-library/SKILL.md) | Sync selected Quark Drive folders to an Obsidian note with a poster wall organized by source folder. | Quark Drive skill, Obsidian, and Python 3.9+. The poster wall requires Dataview JavaScript queries. |
 | [Apple Photos](skills/apple-photos/SKILL.md) | Analyze, organize, and archive an Apple Photos library with PhotoKit. | macOS, Photos permission, and the Swift toolchain. |
 
