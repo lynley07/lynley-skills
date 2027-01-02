@@ -120,6 +120,29 @@ def validate(data):
     return dict(data, rows=rows, cards=cards), names
 
 
+def verify_organization_check(proposal):
+    """Require an explicit, current per-source audit before catalog mutation."""
+    report = proposal.pop("organization_check", None)
+    folders = proposal.get("media_quark_folders")
+    if not isinstance(folders, list) or not all(isinstance(f, str) for f in folders):
+        raise ValueError("无法核对整理范围：缺少有效来源配置")
+    if not isinstance(report, dict) or set(report) != set(folders):
+        raise ValueError("整理验收失败：organization_check 必须完整覆盖本轮所有夸克来源")
+    fields = {"scan_complete", "postcheck_passed", "checked_entries", "pending", "evidence"}
+    for source, check in report.items():
+        if not isinstance(check, dict) or set(check) != fields:
+            raise ValueError(f"整理验收失败：核对凭据字段不完整：{source}")
+        if check["scan_complete"] is not True or check["postcheck_passed"] is not True:
+            raise ValueError(f"整理验收失败：查询未完成或未复查通过：{source}")
+        count = check["checked_entries"]
+        if type(count) is not int or count < 0:
+            raise ValueError(f"整理验收失败：核对数量无效：{source}")
+        if not isinstance(check["pending"], list) or check["pending"]:
+            raise ValueError(f"整理验收失败：仍有待整理项：{source}")
+        if not isinstance(check["evidence"], str) or not check["evidence"].strip():
+            raise ValueError(f"整理验收失败：缺少本轮复查证据：{source}")
+
+
 def replace_section(page, name, content):
     start = f"<!-- media-{name}:start -->"
     end = f"<!-- media-{name}:end -->"
@@ -323,6 +346,7 @@ def main():
                         original = path.read_bytes()
                         if proposal.pop("fingerprint", None) != hashlib.sha256(original).hexdigest():
                             raise ValueError("收藏文件已更新，请重新读取并合并后再提交")
+                    verify_organization_check(proposal)
                 else:
                     proposal = json.loads(path.read_bytes())
                 data, names = validate(proposal)

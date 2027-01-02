@@ -10,6 +10,8 @@ A collection of AI agent skills I use in everyday projects.
 | [Quark Drive Media Library](skills/quark-media-library/SKILL.md) | Organizes movies and TV shows in Quark Drive into an HTML poster gallery with episode summaries and update details. Click a poster to start playback in Quark Browser or Quark Drive. |
 | [Apple Photos](skills/apple-photos/SKILL.md) | Analyze, organize, and archive your Apple Photos library on a Mac. |
 
+Each Quark Drive Media Library sync organizes and verifies file and folder names and placement before updating HTML; unresolved items or incomplete scans block the HTML update.
+
 ## How to use a skill with an AI agent
 
 - **Single Markdown file**. Send the file to your agent or share a link it can access. Ask it to follow the instructions in the file to complete your task.

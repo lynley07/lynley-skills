@@ -11,12 +11,23 @@ python3 scripts/update_catalog.py apply /private/library/catalog.json /private/p
 python3 scripts/update_catalog.py render /private/library/catalog.json
 ```
 
-`init` 创建新库并渲染页面，已有收藏时会报错。`read` 返回完整配置、收藏及 `fingerprint`。`apply` 接收带指纹的完整目标集合，保留未变动的配置和记录。指纹不匹配时重新读取并合并。改名时把卡片资料迁到新键，移除收藏时一并移除对应卡片资料。`render` 只在页面缺失时用现有收藏生成页面，也可在首次页面写入失败后重试。
+`init` 和 `apply` 必须携带本轮整理复查证明：在候选 JSON 中加入 `organization_check`，每个 `media_quark_folders` 路径恰好对应一项，字段为 `scan_complete`（完整分页）、`postcheck_passed`（按整理规则复查合规）、`checked_entries`（实际核对的作品目录及散文件数，非负整数）、`pending`（未解决项列表，必须为空）和 `evidence`（本轮真实工具结果引用或查询范围摘要，非空）。已经合规不需要改名，但不能省略本轮查询。仅凭已有 HTML 或旧记录不得填通过。工具在写入前阻止缺失、范围不符、查询不完整、未通过核对或有待整理的提交；此结构是 Agent 的核对凭据，不替代服务端实际查询，也不会留在正式收藏 JSON 或 HTML。不要直接修改正式文件绕过检查。
+
+`init` 创建新库并渲染页面，已有收藏时会报错。`read` 返回完整配置、收藏及 `fingerprint`。`apply` 接收带指纹的完整目标集合，保留未变动的配置和记录。指纹不匹配时重新读取并合并。改名时把卡片资料迁到新键，移除收藏时一并移除对应卡片资料。`render` 只在页面缺失时用现有收藏生成页面，也可在首次页面写入失败后重试。只用于明确的既有收藏页面恢复，不是绕过整理验收的同步模式。
 
 ```json
 {
   "media_quark_folders": ["影视/英剧"],
   "media_quark_categories": {},
+  "organization_check": {
+    "影视/英剧": {
+      "scan_complete": true,
+      "postcheck_passed": true,
+      "checked_entries": 1,
+      "pending": [],
+      "evidence": "虚构示例：复查来源完整列表与该剧季目录"
+    }
+  },
   "rows": [["示例剧", "Fictional Example", "2026", "S01", "收藏备注", "待补"]],
   "cards": {
     "Fictional Example|2026": {
